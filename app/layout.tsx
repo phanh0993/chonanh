@@ -12,7 +12,7 @@ const beVietnam = Be_Vietnam_Pro({
 export const metadata: Metadata = {
   title: "Chọn ảnh",
   description:
-    "Xem các ảnh trong danh sách, bỏ những tấm không giữ, rồi tải danh sách mã còn lại.",
+    "Chọn ảnh trong danh sách, hoặc đấu loại ngẫu nhiên hai bên cho đến tấm vô địch.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

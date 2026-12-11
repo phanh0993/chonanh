@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Download, RotateCcw, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, RotateCcw, Trophy, X, ZoomIn } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,7 @@ const viewLabel: Record<View, string> = {
   all: "Tất cả",
 };
 
-export const PhotoBoard = () => {
+export const PhotoBoard = ({ onPlay }: { onPlay: () => void }) => {
   const removedList = useSyncExternalStore(
     subscribeRemoved,
     getRemovedSnapshot,
@@ -209,6 +209,14 @@ export const PhotoBoard = () => {
                 </Button>
               );
             })}
+            <Button
+              type="button"
+              onClick={onPlay}
+              className="h-9 rounded-full px-3"
+            >
+              <Trophy />
+              Đấu ảnh
+            </Button>
             {removed.size > 0 ? (
               <Button
                 type="button"

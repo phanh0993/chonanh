@@ -1,5 +1,5 @@
-import { PhotoBoard } from "@/components/photo-board";
+import { AppHome } from "@/components/app-home";
 
 export default function Home() {
-  return <PhotoBoard />;
+  return <AppHome />;
 }
