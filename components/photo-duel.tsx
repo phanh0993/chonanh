@@ -1,235 +1,118 @@
 "use client";
 
-import { Crown, RotateCcw, Trophy } from "lucide-react";
+import { Crown, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
-  currentPair,
   duelPhotosCatalog,
-  matchNumber,
-  matchesInRound,
-  openRound,
-  pickWinner,
-  type Bracket,
+  eliminateSide,
+  photosLeft,
+  startDuel,
+  type DuelMatch,
   type DuelPhoto,
 } from "@/lib/duel";
 import { photoSrc } from "@/lib/photos";
 import { cn } from "@/lib/utils";
 
-type Phase =
-  | { kind: "lobby" }
-  | { kind: "play"; bracket: Bracket; wins: Record<string, number> }
-  | { kind: "champion"; photo: DuelPhoto; wins: number };
+type Side = "left" | "right";
 
-export const PhotoDuel = ({ onExit }: { onExit: () => void }) => {
-  const [phase, setPhase] = useState<Phase>({ kind: "lobby" });
-  const [pickedId, setPickedId] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
+export const PhotoDuel = () => {
+  const [match, setMatch] = useState<DuelMatch | null>(null);
+  const [champion, setChampion] = useState<DuelPhoto | null>(null);
+  const [eliminating, setEliminating] = useState<Side | null>(null);
 
-  const handleStart = () => {
-    setPickedId(null);
-    setLocked(false);
-    setPhase({
-      kind: "play",
-      bracket: openRound(duelPhotosCatalog, 1),
-      wins: {},
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setMatch(startDuel(duelPhotosCatalog));
     });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  const handleReplay = () => {
+    setChampion(null);
+    setEliminating(null);
+    setMatch(startDuel(duelPhotosCatalog));
   };
 
-  const handlePick = useCallback(
-    (winner: DuelPhoto) => {
-      if (phase.kind !== "play" || locked) return;
-      setLocked(true);
-      setPickedId(winner.id);
-      const snapshot = phase;
+  const handleEliminate = useCallback(
+    (side: Side) => {
+      if (!match || eliminating) return;
+      setEliminating(side);
+      const snapshot = match;
       window.setTimeout(() => {
-        const wins = {
-          ...snapshot.wins,
-          [winner.code]: (snapshot.wins[winner.code] ?? 0) + 1,
-        };
-        const advance = pickWinner(snapshot.bracket, winner);
-        if (advance.type === "champion") {
-          setPhase({
-            kind: "champion",
-            photo: advance.photo,
-            wins: wins[advance.photo.code] ?? 0,
-          });
+        const result = eliminateSide(snapshot, side);
+        if (result.type === "champion") {
+          setChampion(result.photo);
+          setMatch(null);
         } else {
-          setPhase({ kind: "play", bracket: advance.bracket, wins });
+          setMatch(result.match);
         }
-        setPickedId(null);
-        setLocked(false);
-      }, 280);
+        setEliminating(null);
+      }, 320);
     },
-    [locked, phase],
+    [eliminating, match],
   );
 
   useEffect(() => {
-    if (phase.kind !== "play" || locked) return;
-    const pair = currentPair(phase.bracket);
-    if (!pair) return;
+    if (!match) return;
+    for (const photo of match.queue.slice(0, 2)) {
+      const image = new Image();
+      image.src = photoSrc(photo.id, 1400);
+    }
+  }, [match]);
+
+  useEffect(() => {
+    if (!match || eliminating) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft") handlePick(pair[0]);
-      if (event.key === "ArrowRight") handlePick(pair[1]);
+      if (event.key === "ArrowLeft") handleEliminate("left");
+      if (event.key === "ArrowRight") handleEliminate("right");
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [phase, locked, handlePick]);
+  }, [match, eliminating, handleEliminate]);
 
-  if (phase.kind === "lobby") {
-    return <DuelLobby total={duelPhotosCatalog.length} onStart={handleStart} onExit={onExit} />;
+  if (champion) {
+    return <ChampionScreen photo={champion} onReplay={handleReplay} />;
   }
 
-  if (phase.kind === "champion") {
-    return (
-      <ChampionScreen
-        photo={phase.photo}
-        wins={phase.wins}
-        onReplay={handleStart}
-        onExit={onExit}
-      />
-    );
-  }
-
-  const pair = currentPair(phase.bracket);
-  if (!pair) return null;
-
   return (
-    <DuelArena
-      left={pair[0]}
-      right={pair[1]}
-      round={phase.bracket.round}
-      match={matchNumber(phase.bracket)}
-      totalMatches={matchesInRound(phase.bracket)}
-      stillIn={phase.bracket.winners.length + (phase.bracket.field.length - phase.bracket.pairIndex)}
-      bye={phase.bracket.bye}
-      pickedId={pickedId}
-      onPick={handlePick}
-      onExit={onExit}
-    />
-  );
-};
-
-const DuelLobby = ({
-  total,
-  onStart,
-  onExit,
-}: {
-  total: number;
-  onStart: () => void;
-  onExit: () => void;
-}) => (
-  <div className="flex min-h-dvh flex-col bg-[#14110e] text-[#f6f0e6]">
-    <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-      <p className="text-xs font-medium tracking-[0.22em] text-[#d4af37] uppercase">
-        Mini game
-      </p>
-      <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-6xl">
-        Đấu ảnh
-      </h1>
-      <p className="mt-4 max-w-xl text-base leading-7 text-[#f6f0e6]/75">
-        {total} ảnh được xáo ngẫu nhiên và xếp thành hai bên. Mỗi lượt chọn một
-        tấm. Ảnh thua bị loại, ảnh thắng đi tiếp, cho đến khi còn tấm vô địch.
-      </p>
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Button
-          type="button"
-          onClick={onStart}
-          className="h-12 rounded-full bg-[#d4af37] px-6 text-base text-[#1a1408] hover:bg-[#e4c25a]"
-        >
-          <Trophy />
-          Bắt đầu
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onExit}
-          className="h-12 rounded-full border-white/20 bg-transparent px-5 text-[#f6f0e6] hover:bg-white/10 hover:text-[#f6f0e6]"
-        >
-          Về danh sách
-        </Button>
-      </div>
-    </div>
-  </div>
-);
-
-const DuelArena = ({
-  left,
-  right,
-  round,
-  match,
-  totalMatches,
-  stillIn,
-  bye,
-  pickedId,
-  onPick,
-  onExit,
-}: {
-  left: DuelPhoto;
-  right: DuelPhoto;
-  round: number;
-  match: number;
-  totalMatches: number;
-  stillIn: number;
-  bye: DuelPhoto | null;
-  pickedId: string | null;
-  onPick: (photo: DuelPhoto) => void;
-  onExit: () => void;
-}) => {
-  const handlePickLeft = () => onPick(left);
-  const handlePickRight = () => onPick(right);
-
-  return (
-    <div className="flex min-h-dvh flex-col bg-[#14110e] text-[#f6f0e6]">
-      <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div>
-          <p className="text-xs tracking-[0.16em] text-[#d4af37] uppercase">
-            Vòng {round}
-          </p>
-          <p className="text-sm text-[#f6f0e6]/70 tabular-nums">
-            Trận {match}/{totalMatches} · còn {stillIn} ảnh
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={onExit}
-          className="h-9 rounded-full text-[#f6f0e6] hover:bg-white/10 hover:text-[#f6f0e6]"
-        >
-          Dừng
-        </Button>
-      </header>
-      {bye ? (
-        <p className="px-4 pb-2 text-center text-xs text-[#f6f0e6]/55 sm:px-6">
-          Mã {bye.code} được vào thẳng vòng sau.
+    <div className="flex h-dvh flex-col bg-[#14110e] text-[#f6f0e6]">
+      <header className="shrink-0 px-4 pt-4 pb-2 text-center sm:pt-6">
+        <h1 className="text-4xl leading-none font-semibold tracking-tight sm:text-6xl md:text-7xl">
+          Ấn vào tấm bạn <span className="text-[#d4af37]">LOẠI</span>
+        </h1>
+        <p className="mt-2 text-sm text-[#f6f0e6]/65 tabular-nums">
+          {match ? `Còn ${photosLeft(match)} ảnh` : "Đang xáo ảnh…"}
         </p>
-      ) : null}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 px-3 pb-4 md:grid-cols-[1fr_auto_1fr] md:items-stretch md:px-6">
-        <DuelSide
-          key={left.id}
-          photo={left}
-          side="Trái"
-          hotkey="←"
-          picked={pickedId === left.id}
-          dimmed={pickedId !== null && pickedId !== left.id}
-          onPick={handlePickLeft}
-        />
-        <div className="flex items-center justify-center">
-          <span className="rounded-full border border-[#d4af37]/50 px-3 py-1 text-xs font-semibold tracking-[0.2em] text-[#d4af37]">
-            VS
-          </span>
+      </header>
+      {match ? (
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 px-3 pb-3 md:grid-cols-[1fr_auto_1fr] md:px-6 md:pb-6">
+          <DuelSide
+            key={match.left.id}
+            photo={match.left}
+            side="Trái"
+            hotkey="←"
+            eliminating={eliminating === "left"}
+            onEliminate={() => handleEliminate("left")}
+          />
+          <div className="flex items-center justify-center">
+            <span className="rounded-full border border-[#d4af37]/50 px-3 py-1 text-xs font-semibold tracking-[0.2em] text-[#d4af37]">
+              VS
+            </span>
+          </div>
+          <DuelSide
+            key={match.right.id}
+            photo={match.right}
+            side="Phải"
+            hotkey="→"
+            eliminating={eliminating === "right"}
+            onEliminate={() => handleEliminate("right")}
+          />
         </div>
-        <DuelSide
-          key={right.id}
-          photo={right}
-          side="Phải"
-          hotkey="→"
-          picked={pickedId === right.id}
-          dimmed={pickedId !== null && pickedId !== right.id}
-          onPick={handlePickRight}
-        />
-      </div>
+      ) : (
+        <div className="flex-1" />
+      )}
     </div>
   );
 };
@@ -238,16 +121,14 @@ const DuelSide = ({
   photo,
   side,
   hotkey,
-  picked,
-  dimmed,
-  onPick,
+  eliminating,
+  onEliminate,
 }: {
   photo: DuelPhoto;
   side: string;
   hotkey: string;
-  picked: boolean;
-  dimmed: boolean;
-  onPick: () => void;
+  eliminating: boolean;
+  onEliminate: () => void;
 }) => {
   const [broken, setBroken] = useState(false);
   const handleError = () => setBroken(true);
@@ -255,12 +136,12 @@ const DuelSide = ({
   return (
     <button
       type="button"
-      onClick={onPick}
-      aria-label={`Chọn ảnh ${photo.code} bên ${side}`}
+      onClick={onEliminate}
+      disabled={eliminating}
+      aria-label={`Loại ảnh ${photo.code} bên ${side}`}
       className={cn(
-        "group relative flex h-full min-h-[38vh] cursor-pointer flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#1d1915] text-left transition duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4af37] md:min-h-0",
-        picked && "border-[#d4af37] ring-2 ring-[#d4af37]",
-        dimmed && "scale-[0.98] opacity-40",
+        "group relative flex h-full min-h-[30vh] cursor-pointer flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#1d1915] text-left transition duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4af37] md:min-h-0",
+        eliminating && "scale-95 opacity-0",
       )}
       style={{ animation: "duel-in 280ms ease" }}
     >
@@ -288,8 +169,8 @@ const DuelSide = ({
           </span>
           <span className="mt-1 block text-sm">{photo.name}</span>
         </span>
-        <span className="hidden rounded-full border border-white/30 px-2 py-1 text-xs text-white/80 sm:inline">
-          {hotkey}
+        <span className="rounded-full bg-[#d4af37] px-3 py-1 text-xs font-semibold text-[#1a1408]">
+          Loại <span className="hidden sm:inline">{hotkey}</span>
         </span>
       </span>
     </button>
@@ -298,14 +179,10 @@ const DuelSide = ({
 
 const ChampionScreen = ({
   photo,
-  wins,
   onReplay,
-  onExit,
 }: {
   photo: DuelPhoto;
-  wins: number;
   onReplay: () => void;
-  onExit: () => void;
 }) => {
   const [broken, setBroken] = useState(false);
   const handleError = () => setBroken(true);
@@ -323,7 +200,7 @@ const ChampionScreen = ({
           aria-hidden
         />
         <p className="mt-1 shrink-0 text-xs font-medium tracking-[0.28em] text-[#d4af37] uppercase">
-          Tấm vip nhất
+          Tấm không bị loại
         </p>
         <h1 className="mt-1 shrink-0 text-4xl font-semibold tracking-tight sm:text-5xl">
           Vô địch
@@ -349,27 +226,15 @@ const ChampionScreen = ({
             {photo.code}
           </span>
         </div>
-        <p className="mt-3 shrink-0 text-sm text-[#f6f0e6]/75">
-          {photo.name} · thắng {wins} trận
-        </p>
-        <div className="mt-3 flex shrink-0 flex-wrap justify-center gap-3 pb-1">
-          <Button
-            type="button"
-            onClick={onReplay}
-            className="h-12 rounded-full bg-[#d4af37] px-6 text-[#1a1408] hover:bg-[#e4c25a]"
-          >
-            <RotateCcw />
-            Chơi lại
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onExit}
-            className="h-12 rounded-full border-white/20 bg-transparent px-5 text-[#f6f0e6] hover:bg-white/10 hover:text-[#f6f0e6]"
-          >
-            Về danh sách
-          </Button>
-        </div>
+        <p className="mt-3 shrink-0 text-sm text-[#f6f0e6]/75">{photo.name}</p>
+        <Button
+          type="button"
+          onClick={onReplay}
+          className="mt-3 mb-1 h-12 shrink-0 rounded-full bg-[#d4af37] px-6 text-[#1a1408] hover:bg-[#e4c25a]"
+        >
+          <RotateCcw />
+          Chơi lại
+        </Button>
       </div>
     </div>
   );
@@ -383,8 +248,7 @@ const Confetti = () => {
     if (!canvas) return;
     const context = canvas.getContext("2d");
     if (!context) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const colors = ["#d4af37", "#fff4cc", "#f6f0e6", "#e8b4b8", "#f3d27a"];
     const resize = () => {
@@ -398,7 +262,7 @@ const Confetti = () => {
       x: Math.random() * window.innerWidth,
       y: -20 - Math.random() * window.innerHeight,
       size: 5 + Math.random() * 7,
-      color: colors[Math.floor(Math.random() * colors.length)],
+      color: colors[Math.floor(Math.random() * colors.length)] ?? "#d4af37",
       vy: 1.6 + Math.random() * 2.8,
       vx: -1.4 + Math.random() * 2.8,
       rot: Math.random() * Math.PI,

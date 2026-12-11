@@ -1,9 +1,10 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Download, RotateCcw, Trophy, X, ZoomIn } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { photos, photoSrc, type Photo } from "@/lib/photos";
 import { cn } from "@/lib/utils";
 
@@ -63,7 +64,7 @@ const viewLabel: Record<View, string> = {
   all: "Tất cả",
 };
 
-export const PhotoBoard = ({ onPlay }: { onPlay: () => void }) => {
+export const PhotoBoard = () => {
   const removedList = useSyncExternalStore(
     subscribeRemoved,
     getRemovedSnapshot,
@@ -209,14 +210,10 @@ export const PhotoBoard = ({ onPlay }: { onPlay: () => void }) => {
                 </Button>
               );
             })}
-            <Button
-              type="button"
-              onClick={onPlay}
-              className="h-9 rounded-full px-3"
-            >
+            <Link href="/dau" className={cn(buttonVariants(), "h-9 rounded-full px-3")}>
               <Trophy />
               Đấu ảnh
-            </Button>
+            </Link>
             {removed.size > 0 ? (
               <Button
                 type="button"

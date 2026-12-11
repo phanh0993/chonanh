@@ -8,16 +8,14 @@ export type DuelPhoto = {
 
 export const duelPhotosCatalog: DuelPhoto[] = duelPhotos;
 
-export type Bracket = {
-  field: DuelPhoto[];
-  pairIndex: number;
-  winners: DuelPhoto[];
-  round: number;
-  bye: DuelPhoto | null;
+export type DuelMatch = {
+  left: DuelPhoto;
+  right: DuelPhoto;
+  queue: DuelPhoto[];
 };
 
-export type Advance =
-  | { type: "next"; bracket: Bracket }
+export type EliminateResult =
+  | { type: "next"; match: DuelMatch }
   | { type: "champion"; photo: DuelPhoto };
 
 export const shufflePhotos = (
@@ -34,64 +32,28 @@ export const shufflePhotos = (
   return next;
 };
 
-export const openRound = (
-  field: DuelPhoto[],
-  round: number,
+export const startDuel = (
+  photos: DuelPhoto[] = duelPhotosCatalog,
   random: () => number = Math.random,
-): Bracket => {
-  const shuffled = shufflePhotos(field, random);
-  if (shuffled.length % 2 === 1) {
-    const bye = shuffled[shuffled.length - 1];
-    return {
-      field: shuffled.slice(0, -1),
-      pairIndex: 0,
-      winners: [bye],
-      round,
-      bye,
-    };
+): DuelMatch => {
+  const queue = shufflePhotos(photos, random);
+  const left = queue.shift();
+  const right = queue.shift();
+  if (!left || !right) {
+    throw new Error("Cần ít nhất hai ảnh để đấu.");
   }
-  return {
-    field: shuffled,
-    pairIndex: 0,
-    winners: [],
-    round,
-    bye: null,
-  };
+  return { left, right, queue };
 };
 
-export const currentPair = (
-  bracket: Bracket,
-): [DuelPhoto, DuelPhoto] | null => {
-  const left = bracket.field[bracket.pairIndex];
-  const right = bracket.field[bracket.pairIndex + 1];
-  if (!left || !right) return null;
-  return [left, right];
-};
+export const photosLeft = (match: DuelMatch): number => match.queue.length + 2;
 
-export const matchesInRound = (bracket: Bracket): number =>
-  bracket.field.length / 2;
-
-export const matchNumber = (bracket: Bracket): number =>
-  bracket.pairIndex / 2 + 1;
-
-export const pickWinner = (
-  bracket: Bracket,
-  winner: DuelPhoto,
-  random: () => number = Math.random,
-): Advance => {
-  const winners = [...bracket.winners, winner];
-  const pairIndex = bracket.pairIndex + 2;
-  if (pairIndex < bracket.field.length) {
-    return {
-      type: "next",
-      bracket: { ...bracket, winners, pairIndex, bye: null },
-    };
-  }
-  if (winners.length === 1) {
-    return { type: "champion", photo: winners[0] };
-  }
-  return {
-    type: "next",
-    bracket: openRound(winners, bracket.round + 1, random),
-  };
+export const eliminateSide = (
+  match: DuelMatch,
+  side: "left" | "right",
+): EliminateResult => {
+  const survivor = side === "left" ? match.right : match.left;
+  const [nextPhoto, ...queue] = match.queue;
+  if (!nextPhoto) return { type: "champion", photo: survivor };
+  if (side === "left") return { type: "next", match: { left: nextPhoto, right: survivor, queue } };
+  return { type: "next", match: { left: survivor, right: nextPhoto, queue } };
 };
